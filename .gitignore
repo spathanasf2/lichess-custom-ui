@@ -1,0 +1,18 @@
+# dependencies
+node_modules/
+
+# puzzle database + source dump (large; user builds these locally — see README)
+data/*.db
+data/*.db-shm
+data/*.db-wal
+data/*.csv.zst
+data/*.csv
+
+# runtime output (generated as you solve — see README "Local output files")
+data/progress.json
+data/history.jsonl
+
+# OS / editor cruft
+.DS_Store
+Thumbs.db
+*.log

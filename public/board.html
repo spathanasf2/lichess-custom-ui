@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Solve — Road to 1M</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/chessground@9.1.1/assets/chessground.base.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/chessground@9.1.1/assets/chessground.brown.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/chessground@9.1.1/assets/chessground.cburnett.css">
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+  :root{ --cyan:#27e7ff; --green:#39ff6a; --red:#ff6a6a; }
+  html,body{margin:0;height:100%;background:#0a0a14;}
+  body{display:flex;align-items:center;justify-content:center;}
+
+  .frame{
+    position:relative; padding:18px;
+    background:rgba(10,10,20,0.90);
+    border:4px solid var(--cyan);
+    box-shadow:0 0 0 2px #03252e, 0 0 22px rgba(39,231,255,0.55), inset 0 0 18px rgba(39,231,255,0.08);
+  }
+  .frame::after{content:"";position:absolute;inset:0;pointer-events:none;
+    background:repeating-linear-gradient(0deg,rgba(0,0,0,.20) 0 1px,transparent 1px 3px);mix-blend-mode:multiply;}
+
+  #status{
+    font-family:'Press Start 2P',monospace; font-size:12px; letter-spacing:1px;
+    color:var(--cyan); text-align:center; margin-bottom:14px; min-height:16px;
+    text-shadow:0 0 8px rgba(39,231,255,.8);
+  }
+  #status.good{color:var(--green);text-shadow:0 0 8px rgba(57,255,106,.8);}
+  #status.bad{color:var(--red);text-shadow:0 0 8px rgba(255,106,106,.8);}
+
+  #board{width:480px;height:480px;}
+  #info{display:none;}   /* difficulty / themes hidden from stream */
+
+  /* ---- board square colors — switch with ?theme=NAME ---- */
+  /* keepers (untouched, don't mess with these): blue purple green red orange teal */
+  :root,       body.blue   { --sq-light:#eef1f6; --sq-dark:#2c4a86; }  /* default */
+  body.purple { --sq-light:#eef1f6; --sq-dark:#573c92; }
+  body.green  { --sq-light:#eef1f6; --sq-dark:#2f6b46; }
+  body.red    { --sq-light:#eef1f6; --sq-dark:#a23232; }
+  body.orange { --sq-light:#eef1f6; --sq-dark:#bd6320; }
+  body.teal   { --sq-light:#eef1f6; --sq-dark:#1f6f6b; }
+  /* rebuilt via a consistent OKLCH recipe (~0.5 lightness, ~0.13-0.16 chroma) so
+     dark/light contrast is even across the whole set instead of hue-dependent */
+  body.yellow { --sq-light:#eef1f6; --sq-dark:#a18400; }  /* oklch(.62 .14 95)  */
+  body.gold   { --sq-light:#eef1f6; --sq-dark:#a17003; }  /* oklch(.58 .12 78)  */
+  body.rose   { --sq-light:#eef1f6; --sq-dark:#a12751; }  /* oklch(.48 .16 5)   */
+  body.slate  { --sq-light:#eef1f6; --sq-dark:#4d5f77; }  /* oklch(.48 .045 255)*/
+  body.brown  { --sq-light:#eef1f6; --sq-dark:#7b4125; }  /* oklch(.44 .09 45)  */
+  /* new — widened palette, same recipe */
+  body.indigo  { --sq-light:#eef1f6; --sq-dark:#4f3797; }  /* oklch(.42 .15 290) */
+  body.magenta { --sq-light:#eef1f6; --sq-dark:#8b2186; }  /* oklch(.46 .18 330) */
+  body.lime    { --sq-light:#eef1f6; --sq-dark:#478416; }  /* oklch(.55 .15 135) */
+  body.crimson { --sq-light:#eef1f6; --sq-dark:#900e26; }  /* oklch(.42 .16 20)  */
+  body.amber   { --sq-light:#eef1f6; --sq-dark:#a45e00; }  /* oklch(.55 .13 65)  */
+  /* widow — non-white light square. dark isn't literal black (floor lightness so a
+     black piece's fill+thin stroke doesn't vanish); light is a bright blood-red so
+     black pieces landing there stay unambiguous. */
+  body.widow   { --sq-light:#940000; --sq-dark:#1b0a09; }  /* oklch(.40 .19 25) / oklch(.17 .03 25) */
+  /* extra safety net: rim-light on black pieces so they stay separable from the
+     dark square everywhere on the board, not just where the square gives it up */
+  body.widow piece.black{ filter: drop-shadow(0 0 1px rgba(255,255,255,.65)) drop-shadow(0 0 2px rgba(255,255,255,.35)); }
+  /* regal — deep navy dark squares, gold light squares */
+  body.regal   { --sq-light:#e3ae28; --sq-dark:#0b2b5f; }  /* oklch(.78 .15 85) / oklch(.30 .10 260) */
+  /* halloween — near-black dark squares, vivid orange light. same black-dark-square
+     situation as widow, so same rim-light safety net on black pieces. */
+  body.halloween { --sq-light:#d85c00; --sq-dark:#110904; }  /* oklch(.62 .19 55) / oklch(.15 .02 60) */
+  body.halloween piece.black{ filter: drop-shadow(0 0 1px rgba(255,255,255,.65)) drop-shadow(0 0 2px rgba(255,255,255,.35)); }
+  /* driftwood — same-hue dark/light blue board + recolored pieces (white stays
+     white, black piece silhouette gets tinted oak-brown via CSS filter instead of
+     a whole new piece set). sepia() gives the black fill / white stroke a warm
+     brown-to-cream gradient rather than flattening it to one flat color, so the
+     stroke definition that black pieces rely on for contrast is preserved. */
+  body.driftwood { --sq-light:#73a3d5; --sq-dark:#003368; }  /* oklch(.70 .09 250) / oklch(.32 .11 250) */
+  /* sepia() alone barely touches near-black fill (its matrix maps black -> black),
+     which is why the piece stayed mostly black before — only the light stroke
+     picked up any tint. Solved numerically for a chain that maps black -> oak
+     brown (~#6b4226) specifically, leaving the white stroke essentially white. */
+  body.driftwood piece.black{ filter: invert(21%) sepia(100%) saturate(164%) hue-rotate(341deg) brightness(134%) contrast(134%); }
+  /* frost — cool: pale-blue light + steel-blue dark (tinted light, not white) */
+  body.frost   { --sq-light:#d3e4f4; --sq-dark:#2b4d70; }  /* oklch(.90 .035 240) / oklch(.42 .075 250) */
+  /* sakura — warm: cream-pink light + muted plum dark */
+  body.sakura  { --sq-light:#f2dae1; --sq-dark:#764a63; }  /* oklch(.90 .035 355) / oklch(.46 .075 355) */
+  /* matrix — CRT green light + near-black dark. same black-dark-square situation as
+     widow/halloween, so same rim-light safety net on black pieces. */
+  body.matrix  { --sq-light:#2fb84a; --sq-dark:#13301b; }  /* oklch(.68 .17 145) / oklch(.27 .06 150) — midway between near-black and the .35 lift */
+  body.matrix piece.black{ filter: drop-shadow(0 0 1px rgba(255,255,255,.65)) drop-shadow(0 0 2px rgba(255,255,255,.35)); }
+  /* vapor — vaporwave two-hue: mint light + deep magenta dark (both squares tinted) */
+  body.vapor   { --sq-light:#8fe3d5; --sq-dark:#5e2668; }  /* oklch(.86 .09 175) / oklch(.38 .13 320) */
+
+  /* ---- piece sets — switch with ?pieces=NAME (independent of ?theme=) ---- */
+  /* pixel — Lichess pixel-art set (SVG, crispEdges), local in public/piece/pixel/.
+     !important to override the CDN cburnett rules. Board rim-lights (matrix etc.)
+     target piece.black regardless of set, so they still apply to these. */
+  body.pieces-pixel piece.pawn.white   { background-image:url('/piece/pixel/wP.svg') !important; }
+  body.pieces-pixel piece.knight.white { background-image:url('/piece/pixel/wN.svg') !important; }
+  body.pieces-pixel piece.bishop.white { background-image:url('/piece/pixel/wB.svg') !important; }
+  body.pieces-pixel piece.rook.white   { background-image:url('/piece/pixel/wR.svg') !important; }
+  body.pieces-pixel piece.queen.white  { background-image:url('/piece/pixel/wQ.svg') !important; }
+  body.pieces-pixel piece.king.white   { background-image:url('/piece/pixel/wK.svg') !important; }
+  body.pieces-pixel piece.pawn.black   { background-image:url('/piece/pixel/bP.svg') !important; }
+  body.pieces-pixel piece.knight.black { background-image:url('/piece/pixel/bN.svg') !important; }
+  body.pieces-pixel piece.bishop.black { background-image:url('/piece/pixel/bB.svg') !important; }
+  body.pieces-pixel piece.rook.black   { background-image:url('/piece/pixel/bR.svg') !important; }
+  body.pieces-pixel piece.queen.black  { background-image:url('/piece/pixel/bQ.svg') !important; }
+  body.pieces-pixel piece.king.black   { background-image:url('/piece/pixel/bK.svg') !important; }
+  /* staunty — chunky rounded minimal-modern set, local in public/piece/staunty/ */
+  body.pieces-staunty piece.pawn.white   { background-image:url('/piece/staunty/wP.svg') !important; }
+  body.pieces-staunty piece.knight.white { background-image:url('/piece/staunty/wN.svg') !important; }
+  body.pieces-staunty piece.bishop.white { background-image:url('/piece/staunty/wB.svg') !important; }
+  body.pieces-staunty piece.rook.white   { background-image:url('/piece/staunty/wR.svg') !important; }
+  body.pieces-staunty piece.queen.white  { background-image:url('/piece/staunty/wQ.svg') !important; }
+  body.pieces-staunty piece.king.white   { background-image:url('/piece/staunty/wK.svg') !important; }
+  body.pieces-staunty piece.pawn.black   { background-image:url('/piece/staunty/bP.svg') !important; }
+  body.pieces-staunty piece.knight.black { background-image:url('/piece/staunty/bN.svg') !important; }
+  body.pieces-staunty piece.bishop.black { background-image:url('/piece/staunty/bB.svg') !important; }
+  body.pieces-staunty piece.rook.black   { background-image:url('/piece/staunty/bR.svg') !important; }
+  body.pieces-staunty piece.queen.black  { background-image:url('/piece/staunty/bQ.svg') !important; }
+  body.pieces-staunty piece.king.black   { background-image:url('/piece/staunty/bK.svg') !important; }
+  /* maestro — elegant thin calligraphic set, local in public/piece/maestro/ */
+  body.pieces-maestro piece.pawn.white   { background-image:url('/piece/maestro/wP.svg') !important; }
+  body.pieces-maestro piece.knight.white { background-image:url('/piece/maestro/wN.svg') !important; }
+  body.pieces-maestro piece.bishop.white { background-image:url('/piece/maestro/wB.svg') !important; }
+  body.pieces-maestro piece.rook.white   { background-image:url('/piece/maestro/wR.svg') !important; }
+  body.pieces-maestro piece.queen.white  { background-image:url('/piece/maestro/wQ.svg') !important; }
+  body.pieces-maestro piece.king.white   { background-image:url('/piece/maestro/wK.svg') !important; }
+  body.pieces-maestro piece.pawn.black   { background-image:url('/piece/maestro/bP.svg') !important; }
+  body.pieces-maestro piece.knight.black { background-image:url('/piece/maestro/bN.svg') !important; }
+  body.pieces-maestro piece.bishop.black { background-image:url('/piece/maestro/bB.svg') !important; }
+  body.pieces-maestro piece.rook.black   { background-image:url('/piece/maestro/bR.svg') !important; }
+  body.pieces-maestro piece.queen.black  { background-image:url('/piece/maestro/bQ.svg') !important; }
+  body.pieces-maestro piece.king.black   { background-image:url('/piece/maestro/bK.svg') !important; }
+  /* alpha — bold solid high-contrast classic set, local in public/piece/alpha/ */
+  body.pieces-alpha piece.pawn.white   { background-image:url('/piece/alpha/wP.svg') !important; }
+  body.pieces-alpha piece.knight.white { background-image:url('/piece/alpha/wN.svg') !important; }
+  body.pieces-alpha piece.bishop.white { background-image:url('/piece/alpha/wB.svg') !important; }
+  body.pieces-alpha piece.rook.white   { background-image:url('/piece/alpha/wR.svg') !important; }
+  body.pieces-alpha piece.queen.white  { background-image:url('/piece/alpha/wQ.svg') !important; }
+  body.pieces-alpha piece.king.white   { background-image:url('/piece/alpha/wK.svg') !important; }
+  body.pieces-alpha piece.pawn.black   { background-image:url('/piece/alpha/bP.svg') !important; }
+  body.pieces-alpha piece.knight.black { background-image:url('/piece/alpha/bN.svg') !important; }
+  body.pieces-alpha piece.bishop.black { background-image:url('/piece/alpha/bB.svg') !important; }
+  body.pieces-alpha piece.rook.black   { background-image:url('/piece/alpha/bR.svg') !important; }
+  body.pieces-alpha piece.queen.black  { background-image:url('/piece/alpha/bQ.svg') !important; }
+  body.pieces-alpha piece.king.black   { background-image:url('/piece/alpha/bK.svg') !important; }
+  /* horsey — hand-drawn playful set (Lichess mascot vibe), local in public/piece/horsey/ */
+  body.pieces-horsey piece.pawn.white   { background-image:url('/piece/horsey/wP.svg') !important; }
+  body.pieces-horsey piece.knight.white { background-image:url('/piece/horsey/wN.svg') !important; }
+  body.pieces-horsey piece.bishop.white { background-image:url('/piece/horsey/wB.svg') !important; }
+  body.pieces-horsey piece.rook.white   { background-image:url('/piece/horsey/wR.svg') !important; }
+  body.pieces-horsey piece.queen.white  { background-image:url('/piece/horsey/wQ.svg') !important; }
+  body.pieces-horsey piece.king.white   { background-image:url('/piece/horsey/wK.svg') !important; }
+  body.pieces-horsey piece.pawn.black   { background-image:url('/piece/horsey/bP.svg') !important; }
+  body.pieces-horsey piece.knight.black { background-image:url('/piece/horsey/bN.svg') !important; }
+  body.pieces-horsey piece.bishop.black { background-image:url('/piece/horsey/bB.svg') !important; }
+  body.pieces-horsey piece.rook.black   { background-image:url('/piece/horsey/bR.svg') !important; }
+  body.pieces-horsey piece.queen.black  { background-image:url('/piece/horsey/bQ.svg') !important; }
+  body.pieces-horsey piece.king.black   { background-image:url('/piece/horsey/bK.svg') !important; }
+  cg-board{
+    background-color: var(--sq-light) !important;
+    background-image: conic-gradient(
+      var(--sq-dark) 0 90deg, var(--sq-light) 90deg 180deg,
+      var(--sq-dark) 180deg 270deg, var(--sq-light) 270deg) !important;
+    background-size: 25% 25% !important;
+  }
+</style>
+</head>
+<body>
+  <div class="frame">
+    <div id="status">&nbsp;</div>
+    <div class="cg-wrap" id="board"></div>
+    <div id="info"></div>
+  </div>
+
+<script type="module">
+import { Chessground } from 'https://cdn.jsdelivr.net/npm/chessground@9.1.1/+esm';
+import { Chess } from 'https://cdn.jsdelivr.net/npm/chess.js@1.4.0/+esm';
+
+const boardEl = document.getElementById('board');
+const statusEl = document.getElementById('status');
+const infoEl = document.getElementById('info');
+
+const FILES = 'abcdefgh', RANKS = '12345678';
+const allSquares = () => [...FILES].flatMap(f => [...RANKS].map(r => f + r));
+const colorName = c => c === 'w' ? 'white' : 'black';
+
+let game, ground, puzzle, ply;
+
+const params = new URLSearchParams(location.search);
+const theme = params.get('theme');
+if (theme) document.body.classList.add(theme);                   // board square colors
+const pieces = params.get('pieces');
+if (pieces) document.body.classList.add('pieces-' + pieces);     // piece set (independent of theme)
+
+// --- arcade SFX (synthesized — no audio files) ---
+let actx;
+const ac = () => (actx ||= new (window.AudioContext || window.webkitAudioContext)());
+window.addEventListener('pointerdown', () => ac().resume(), { once: true }); // unlock on first click
+function blip(freq, start, dur, type = 'square', gain = 0.15){
+  const a = ac(), o = a.createOscillator(), g = a.createGain();
+  o.type = type; o.frequency.value = freq; o.connect(g); g.connect(a.destination);
+  const t = a.currentTime + start;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(gain, t + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.start(t); o.stop(t + dur + 0.02);
+}
+const sfxCorrect = () => { blip(660, 0, 0.12); blip(990, 0.10, 0.14); };                       // bright up-blip
+const sfxWrong   = () => { blip(196, 0, 0.20, 'sawtooth', 0.16); blip(147, 0.13, 0.22, 'sawtooth', 0.16); }; // low buzz
+const sfxSolve   = () => [523, 659, 784, 1047].forEach((f, i) => blip(f, i * 0.09, 0.16));     // triumphant arpeggio
+
+function dests(){
+  const map = new Map();
+  for (const sq of allSquares()){
+    const ms = game.moves({ square: sq, verbose: true });
+    if (ms.length) map.set(sq, ms.map(m => m.to));
+  }
+  return map;
+}
+
+function sync(){
+  ground.set({
+    fen: game.fen(),
+    turnColor: colorName(game.turn()),
+    movable: { free:false, color: colorName(puzzle.solverColor), dests: dests(), events:{ after: onMove } },
+  });
+}
+
+function promo(orig, dest){
+  const p = game.get(orig);
+  if (!(p && p.type === 'p' && (dest[1] === '8' || dest[1] === '1'))) return '';
+  // Auto-pick the solution's promotion piece so under-promotions (=N/=R/=B) solve
+  // correctly instead of being force-queened; default to queen for anything else.
+  const want = puzzle.solution[ply];
+  return (want && want.length === 5 && want.slice(0, 4) === orig + dest) ? want[4] : 'q';
+}
+
+function finishSolved(){
+  statusEl.textContent = 'SOLVED ✓'; statusEl.className = 'good';
+  sfxSolve();
+  ground.set({ movable: { color: undefined } });
+  fetch('/solved', { method:'POST' })                    // reveal winner + tick counter
+    .then(() => setTimeout(() => fetch('/next', { method:'POST' }).then(load), 3500));
+}
+
+// Does this move deliver checkmate? A mate is always a valid solve, even if it's
+// not the puzzle's stored line (handles positions with more than one mate).
+function isLegalMate(orig, dest){
+  const t = new Chess(game.fen());
+  let m; try { m = t.move({ from: orig, to: dest, promotion: promo(orig, dest) || undefined }); } catch { return false; }
+  return !!m && t.isCheckmate();
+}
+
+function onMove(orig, dest){
+  const firstMove = (ply === 0);
+  const want = puzzle.solution[ply];
+  const got  = orig + dest + promo(orig, dest);
+
+  if (got === want || (orig + dest) === want){
+    if (firstMove) fetch('/commit', { method:'POST' });    // freeze guesses the instant we commit
+    game.move({ from: orig, to: dest, promotion: promo(orig, dest) || undefined });
+    ply++;
+    if (ply < puzzle.solution.length){                 // auto-play opponent reply
+      const opp = puzzle.solution[ply];
+      game.move({ from: opp.slice(0,2), to: opp.slice(2,4), promotion: opp.slice(4) || undefined });
+      ply++;
+    }
+    sync();
+    if (ply >= puzzle.solution.length) finishSolved();
+    else { statusEl.textContent = 'KEEP GOING…'; statusEl.className = 'good'; sfxCorrect(); }
+  } else if (isLegalMate(orig, dest)){                 // an alternate checkmate also wins
+    if (firstMove) fetch('/commit', { method:'POST' });
+    game.move({ from: orig, to: dest, promotion: promo(orig, dest) || undefined });
+    ply = puzzle.solution.length;
+    sync();
+    finishSolved();
+  } else {
+    statusEl.textContent = 'NOT THE MOVE'; statusEl.className = 'bad';
+    sfxWrong();
+    fetch('/wrong', { method:'POST' });                 // a miss lowers your rating
+    setTimeout(sync, 250);                              // snap back
+  }
+}
+
+async function load(){
+  puzzle = await (await fetch('/api/puzzle')).json();
+  game = new Chess(puzzle.fen);
+  ply = 0;
+  statusEl.textContent = `${puzzle.solverColor === 'w' ? 'WHITE' : 'BLACK'} TO MOVE`;
+  statusEl.className = '';
+  infoEl.textContent = `#${puzzle.id} · ${puzzle.rating} · ${puzzle.themes.join(', ')}`;
+  const config = {
+    fen: puzzle.fen,
+    orientation: colorName(puzzle.solverColor),
+    turnColor: colorName(game.turn()),
+    movable: { free:false, color: colorName(puzzle.solverColor), dests: dests(), events:{ after: onMove } },
+    animation: { enabled:true, duration:200 },
+  };
+  if (ground) ground.set(config); else ground = Chessground(boardEl, config);
+}
+
+load();
+</script>
+</body>
+</html>
